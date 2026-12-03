@@ -4,8 +4,13 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(Rigidbody))]
 public class PlayerMover : MonoBehaviour
 {
+    private const float ZeroValue = 0f;
+    private const float MaxDirectionSqrMagnitude = 1f;
     private const float MovementThreshold = 0.01f;
     private const float DefaultSpeedMultiplier = 1f;
+
+    [Header("Dependencies")]
+    [SerializeField] private Round _round;
 
     [Header("Input")]
     [SerializeField] private InputActionReference _moveAction;
@@ -33,29 +38,35 @@ public class PlayerMover : MonoBehaviour
     private void Awake()
     {
         _rigidbody = GetComponent<Rigidbody>();
-        _rigidbody.freezeRotation = true;
+        _rigidbody.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
     }
 
     private void OnEnable()
     {
+        if (_round != null)
+            _round.RoundEnded += DisableControls;
+
         if (_moveAction != null)
             _moveAction.action.Enable();
 
         if (_dashAction != null)
         {
             _dashAction.action.Enable();
-            _dashAction.action.performed += HandleDashPerformed;
+            _dashAction.action.performed += StartDash;
         }
     }
 
     private void OnDisable()
     {
+        if (_round != null)
+            _round.RoundEnded -= DisableControls;
+
         if (_moveAction != null)
             _moveAction.action.Disable();
 
         if (_dashAction != null)
         {
-            _dashAction.action.performed -= HandleDashPerformed;
+            _dashAction.action.performed -= StartDash;
             _dashAction.action.Disable();
         }
     }
@@ -71,7 +82,9 @@ public class PlayerMover : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (_dashTimer > 0f)
+        _rigidbody.angularVelocity = Vector3.zero;
+
+        if (_dashTimer > ZeroValue)
         {
             _dashTimer -= Time.fixedDeltaTime;
             _rigidbody.linearVelocity = new Vector3(
@@ -81,8 +94,8 @@ public class PlayerMover : MonoBehaviour
             return;
         }
 
-        Vector3 moveDirection = new Vector3(_moveInput.x, 0f, _moveInput.y);
-        if (moveDirection.sqrMagnitude > 1f)
+        Vector3 moveDirection = new Vector3(_moveInput.x, ZeroValue, _moveInput.y);
+        if (moveDirection.sqrMagnitude > MaxDirectionSqrMagnitude)
             moveDirection.Normalize();
 
         float currentSpeed = _moveSpeed * _speedMultiplier;
@@ -104,36 +117,36 @@ public class PlayerMover : MonoBehaviour
         _boostTimer = duration;
     }
 
-    public void DisableControls()
+    private void DisableControls()
     {
         _isControlEnabled = false;
         _moveInput = Vector2.zero;
-        _dashTimer = 0f;
-        _rigidbody.linearVelocity = new Vector3(0f, _rigidbody.linearVelocity.y, 0f);
+        _dashTimer = ZeroValue;
+        _rigidbody.linearVelocity = new Vector3(ZeroValue, _rigidbody.linearVelocity.y, ZeroValue);
     }
 
     private void UpdateTimers()
     {
-        if (_dashCooldownTimer > 0f)
+        if (_dashCooldownTimer > ZeroValue)
             _dashCooldownTimer -= Time.deltaTime;
 
-        if (_boostTimer > 0f)
+        if (_boostTimer > ZeroValue)
         {
             _boostTimer -= Time.deltaTime;
-            if (_boostTimer <= 0f)
+            if (_boostTimer <= ZeroValue)
             {
-                _boostTimer = 0f;
+                _boostTimer = ZeroValue;
                 _speedMultiplier = DefaultSpeedMultiplier;
             }
         }
     }
 
-    private void HandleDashPerformed(InputAction.CallbackContext context)
+    private void StartDash(InputAction.CallbackContext context)
     {
-        if (!_isControlEnabled || _dashCooldownTimer > 0f)
+        if (!_isControlEnabled || _dashCooldownTimer > ZeroValue)
             return;
 
-        Vector3 inputDirection = new Vector3(_moveInput.x, 0f, _moveInput.y);
+        Vector3 inputDirection = new Vector3(_moveInput.x, ZeroValue, _moveInput.y);
         _dashDirection = inputDirection.sqrMagnitude > MovementThreshold
             ? inputDirection.normalized
             : transform.forward;
